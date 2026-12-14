@@ -653,6 +653,9 @@ function onSection() {
       onCommand(COMMAND_COOLANT_OFF); // turn off coolant before retract during tool change
       onCommand(COMMAND_STOP_SPINDLE); // stop spindle before retract during tool change
     }
+    // Prevent SM4124.008 after indexed machining with parameter 1501 set to Type 2.
+    var checkOffsetTravel = !isFirstSection() && state.twpIsActive && state.lengthCompensationActive &&
+      !state.tcpIsActive && !state.retractedZ && currentSection.isMultiAxis() && isTCPSupportedByOperation(currentSection);
     writeRetract(Z); // retract
     cancelLengthCompensation();
     if (isFirstSection()) {
@@ -665,6 +668,14 @@ function onSection() {
       if (insertToolCall || newWorkPlane) {
         cancelWorkPlane();
       }
+      if (checkOffsetTravel) {
+        validate(state.retractedZ && !state.twpIsActive && !state.lengthCompensationActive &&
+          settings.retract.methodZ == "G28", "Expected a G28 Z retract followed by G49 and G69.");
+        // Repeat the reference return after cancellation, before indexing or starting TCP.
+        state.retractedZ = false;
+        writeRetract(Z);
+      }
+
       if (insertToolCall || smoothing.cancel) {
         setSmoothing(false);
       }
